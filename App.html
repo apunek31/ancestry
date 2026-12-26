@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Family tree from a spreadsheet</title>
+<meta name="claude:search" content="A genealogy viewer that draws a family tree from a spreadsheet. Open an Excel or CSV file, or paste rows, then tap a person to see their details, relatives, comments and source links, edit them, and save the changes back to a spreadsheet.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&display=swap">
+<style>
+:root{--bg:#e9efec;--card:#fbfdfc;--ink:#182a44;--soft:#52657a;--line:#8a9bab;--tie:#a3293d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#121c29;--card:#1b2939;--ink:#e3ebf3;--soft:#a3b4c6;--line:#5d7288;--tie:#f08494}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121c29;--card:#1b2939;--ink:#e3ebf3;--soft:#a3b4c6;--line:#5d7288;--tie:#f08494}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+h1,svg .n,h2{font-family:'Libre Caslon Text',Georgia,serif}
+h1{margin:0 0 4px;font-size:1.7rem}h2{margin:0;font-size:1.2rem}p{margin:6px 0;color:var(--soft)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+button,.file{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:6px 12px;cursor:pointer}
+.file input{position:absolute;opacity:0;width:1px}.file:focus-within,button:focus-visible,g:focus-visible rect{outline:2px solid var(--tie)}
+textarea{width:100%;box-sizing:border-box;height:110px;background:var(--card);color:var(--ink);border:1px solid var(--line);font:13px ui-monospace,monospace}
+#view{overflow:auto;max-height:70vh;border-block:3px double var(--line);padding:12px 0}
+svg{display:block;margin:auto}
+svg rect{fill:var(--card);stroke:var(--line)}svg g{cursor:pointer}svg g.on rect{stroke:var(--tie);stroke-width:3}
+svg text{fill:var(--ink);text-anchor:middle}svg .n{font-size:14px;font-weight:700}svg .d{font-size:12px;fill:var(--soft)}
+path{fill:none;stroke:var(--line);stroke-width:1.5}path.m{stroke:var(--tie);stroke-width:2.5}
+#info{margin-top:12px;max-width:520px}#info label{display:block;margin:8px 0}#info input,#info select,#info textarea{display:block;box-sizing:border-box;width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);padding:5px}.note{white-space:pre-wrap;overflow-wrap:anywhere}a{color:var(--tie)}#msg{color:var(--tie)}
+</style>
+</head>
+<body>
+<h1>Your family tree</h1>
+<p>An example family is shown. Open your own spreadsheet, then tap a person to edit them. Your file stays in your browser.</p>
+<div class="bar">
+<button id="open">Open spreadsheet</button><input type="file" id="file" accept=".csv,.tsv,.xlsx,.xls" hidden>
+<button id="save">Save spreadsheet</button><button id="add">Add person</button>
+<button id="draw">Draw pasted rows</button>
+<button id="copy">Copy template</button>
+<button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button>
+</div>
+<details><summary>Paste rows or see the columns</summary>
+<p>Columns: ID, Name, Born, Died, Birthplace, Father ID, Mother ID, Spouse ID, Comments, Links, Birth surname. Only ID and Name are required. Separate several spouses with a semicolon, and several links with a space. Links start with http:// or https://.</p>
+<textarea id="paste" aria-label="Spreadsheet rows"></textarea></details>
+<p id="msg" role="status"></p>
+<div id="view"></div>
+<div id="info"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const sample=`ID,Name,Born,Died,Birthplace,Father ID,Mother ID,Spouse ID,Comments,Links,Birth surname
+P001,Arthur Hale,1891,1960,Leeds,,,P002,"Railway worker, according to family stories",https://www.freebmd.org.uk
+P002,Edith Hale,1894,1975,York,,,P001,,,Marsh
+P003,George Hale,1920,1988,Leeds,P001,P002,P004
+P004,Joan Hale,1923,2004,Hull,,,P003,,,Price
+P005,Mary Hale,1925,2010,Leeds,P001,P002,
+P006,Susan Lowe,1950,,Sheffield,P003,P004,P007,,,Hale
+P007,Peter Lowe,1948,2019,Derby,,,P006
+P008,David Hale,1954,,Sheffield,P003,P004,
+P009,Anna Lowe,1979,,London,P007,P006,`;
+let people=new Map(),zoom=1,sel=null,size=[0,0];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let book,ws,cols,fileName='family.csv',handle=null,dl=null,dirty=false,armed=false;
+window.claude?.use?.('downloads').then(d=>dl=d);
+const ALIAS={id:['id','personid'],name:['name'],maiden:['birthsurname','maidenname','maiden','nee','ne','surnameatbirth'],born:['born'],died:['died'],place:['birthplace'],father:['fatherid'],mother:['motherid'],spouse:['spouseid'],note:['comments','comment','notes'],links:['links','link']};
+const LABEL={id:'ID',name:'Name',maiden:'Birth surname',born:'Born',died:'Died',place:'Birthplace',father:'Father ID',mother:'Mother ID',spouse:'Spouse ID',note:'Comments',links:'Links'};
+const at=(r,c)=>XLSX.utils.encode_cell({r,c}),range=s=>XLSX.utils.decode_range(s['!ref']||'A1');
+const split=v=>v.split(';').map(x=>x.trim()).filter(Boolean);
+function columns(s){const R=range(s),c={};for(let i=R.s.c;i<=R.e.c;i++){const x=s[at(R.s.r,i)];if(!x)continue;const h=String(x.v).toLowerCase().replace(/[^a-z]/g,'');for(const k in ALIAS)if(ALIAS[k].includes(h))c[k]=i}return c}
+function load(wb){
+  const s=wb.Sheets[wb.SheetNames[0]],c=columns(s);
+  if(c.id==null||c.name==null){$('msg').textContent='No people found. The first row needs the headings ID and Name.';return false}
+  book=wb;ws=s;sel=null;dirty=false;$('info').textContent='';parse();return true;
+}
+function parse(){
+  cols=columns(ws);
+  const R=range(ws),map=new Map(),dup=[],missing=new Set();
+  for(let r=R.s.r+1;r<=R.e.r;r++){
+    const f={};for(const k in ALIAS){const x=cols[k]==null?null:ws[at(r,cols[k])];f[k]=x?String(x.w??XLSX.utils.format_cell(x)).trim():''}
+    if(!f.id||!f.name)continue;
+    if(map.has(f.id))dup.push(f.id);
+    map.set(f.id,{...f,f,row:r,par:[f.father,f.mother].filter(Boolean),sp:split(f.spouse),links:f.links.split(/[\s;]+/).filter(u=>/^https?:\/\//i.test(u)),kids:[]});
+  }
+  for(const p of map.values()){
+    for(const x of [...p.par,...p.sp])if(!map.has(x))missing.add(x);
+    p.par=p.par.filter(x=>map.has(x)&&x!==p.id);p.sp=p.sp.filter(x=>map.has(x)&&x!==p.id);
+  }
+  for(const p of map.values()){
+    for(const x of p.sp)if(!map.get(x).sp.includes(p.id))map.get(x).sp.push(p.id);
+    for(const x of p.par)map.get(x).kids.push(p.id);
+  }
+  people=map;
+  $('msg').textContent=[missing.size&&'IDs not found: '+[...missing].join(', '),dup.length&&'Repeated IDs (last row used): '+dup.join(', ')].filter(Boolean).join('. ');
+  if(map.size)draw();else $('view').textContent='No people yet. Choose Add person.';
+}
+function draw(){
+  const all=[...people.values()],W=160,H=80,GX=20,GY=56;
+  all.forEach(p=>p.g=0);
+  for(let i=0;i<all.length+2;i++){
+    let changed=false;const set=(p,g)=>{if(p.g!==g){p.g=g;changed=true}};
+    for(const p of all){
+      for(const x of p.par)set(p,Math.max(p.g,people.get(x).g+1));
+      for(const s of p.sp)set(p,Math.max(p.g,people.get(s).g));
+      if(!p.par.length&&p.kids.length&&!p.sp.some(s=>people.get(s).par.length))set(p,Math.max(p.g,Math.min(...p.kids.map(k=>people.get(k).g))-1));
+    }
+    if(!changed)break;
+  }
+  const gens=[],seen=new Set();
+  for(const p of all){
+    if(seen.has(p.id))continue;
+    const unit=[],q=[p];seen.add(p.id);
+    while(q.length){const a=q.shift();unit.push(a);for(const s of a.sp){const b=people.get(s);if(!seen.has(s)&&b.g===a.g){seen.add(s);q.push(b)}}}
+    (gens[p.g]=gens[p.g]||[]).push(unit);
+  }
+  const avg=ids=>ids.length?ids.reduce((t,i)=>t+people.get(i).x,0)/ids.length:Infinity;
+  const width=u=>u.length*(W+GX)-GX;
+  const place=(row,key)=>{let c=0;for(const u of row){const d=key(u);let x=isFinite(d)?Math.max(c,d-width(u)/2):c;u.x=x;u.forEach((p,i)=>p.x=x+i*(W+GX)+W/2);c=x+width(u)+GX*2}};
+  const rows=gens.filter(Boolean);
+  for(const row of rows){
+    const want=u=>avg(u.flatMap(p=>p.par));
+    row.sort((a,b)=>(want(a)-want(b))||0);
+    place(row,want);
+  }
+  for(let i=rows.length-2;i>=0;i--)place(rows[i],u=>{const d=avg(u.flatMap(p=>p.kids));return isFinite(d)?d:u.x+width(u)/2});
+  const top=p=>p.g*(H+GY)+8;
+  const w=Math.max(...all.map(p=>p.x))+W/2+8,h=Math.max(...all.map(top))+H+8;
+  let lines='',boxes='';
+  for(const p of all){
+    for(const s of p.sp){const b=people.get(s);if(p.id<s||!b.sp.includes(p.id))lines+=`<path class="m" d="M${p.x} ${top(p)+H/2}L${b.x} ${top(b)+H/2}"/>`}
+    if(p.par.length){
+      const ps=p.par.map(i=>people.get(i)),px=avg(p.par),py=Math.max(...ps.map(top));
+      const from=ps.length>1?py+H/2:py+H,mid=top(p)-GY/2;
+      lines+=`<path d="M${px} ${from}V${mid}H${p.x}V${top(p)}"/>`;
+    }
+    const life=p.born||p.died?`${p.born||'?'} – ${p.died}`:'';
+    const name=p.name.length>20?p.name.slice(0,19)+'…':p.name;
+    boxes+=`<g tabindex="0" role="button" data-id="${esc(p.id)}" class="${p.id===sel?'on':''}" transform="translate(${p.x-W/2} ${top(p)})"><title>${esc(p.name)}</title><rect width="${W}" height="${H}" rx="3"/>${p.note||p.links.length?`<circle cx="${W-9}" cy="9" r="4" fill="var(--tie)"/>`:''}<text class="n" x="${W/2}" y="${p.maiden?21:27}">${esc(name)}</text>${p.maiden?`<text class="d" x="${W/2}" y="38">née ${esc(p.maiden.slice(0,18))}</text>`:''}<text class="d" x="${W/2}" y="${p.maiden?55:48}">${esc(life)}</text><text class="d" x="${W/2}" y="${p.maiden?72:68}">${esc(p.place.length>22?p.place.slice(0,21)+'…':p.place)}</text></g>`;
+  }
+  size=[w+8,h];
+  $('view').innerHTML=`<svg viewBox="0 0 ${size[0]} ${h}" width="${size[0]*zoom}" height="${h*zoom}">${lines}${boxes}</svg>`;
+}
+function show(id){
+  sel=id;const p=people.get(id);
+  const below=new Set([id]);for(const i of below)for(const k of people.get(i).kids)below.add(k);
+  const input=(k,v)=>`<label>${LABEL[k]}<input id="e_${k}" value="${esc(v)}"></label>`;
+  const area=(k,v)=>`<label>${LABEL[k]}<textarea id="e_${k}">${esc(v)}</textarea></label>`;
+  const pick=(k,label)=>`<label>${label}<select id="e_${k}"><option value="">Not recorded</option>${[...people.values()].filter(q=>!below.has(q.id)).map(q=>`<option value="${esc(q.id)}"${q.id===p[k]?' selected':''}>${esc(q.name)} (${esc(q.id)})</option>`).join('')}</select></label>`;
+  $('info').innerHTML=`<h2>${esc(p.name)}${p.maiden?', née '+esc(p.maiden):''} (${esc(p.id)})</h2><p>Children: ${p.kids.map(i=>esc(people.get(i).name)).join(', ')||'Not recorded'}</p>`
+  +input('name',p.name)+input('maiden',p.maiden)+input('born',p.born)+input('died',p.died)+input('place',p.place)+pick('father','Father')+pick('mother','Mother')
+  +input('spouse',p.sp.join('; '))+area('note',p.note)+area('links',p.f.links)
+  +`<p>${p.links.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join('<br>')}</p><div class="bar"><button id="apply">Apply changes</button><button id="del">Delete person</button></div>`;
+  $('apply').onclick=apply;
+  $('del').onclick=e=>{if(e.target.dataset.sure)remove();else{e.target.dataset.sure=1;e.target.textContent='Confirm delete'}};
+  document.querySelectorAll('svg g').forEach(g=>g.classList.toggle('on',g.dataset.id===id));
+}
+function set(r,k,v){
+  const R=range(ws);let c=cols[k];
+  if(c==null){if(!v)return;c=cols[k]=++R.e.c;ws[at(R.s.r,c)]={t:'s',v:LABEL[k]}}
+  if(v)ws[at(r,c)]={t:'s',v};else delete ws[at(r,c)];
+  R.e.r=Math.max(R.e.r,r);ws['!ref']=XLSX.utils.encode_range(R);
+}
+const unlink=(q,id)=>set(q.row,'spouse',split(q.f.spouse).filter(x=>x!==id).join('; '));
+function apply(){
+  const p=people.get(sel),v={};
+  for(const k in ALIAS)if(k!=='id')v[k]=$('e_'+k).value.trim();
+  if(!v.name){$('msg').textContent='Enter a name.';return}
+  const sp=split(v.spouse),bad=sp.filter(x=>x===p.id||!people.has(x));
+  if(bad.length){$('msg').textContent='Spouse ID must belong to another person: '+bad.join(', ');return}
+  for(const k in v){
+    const old=k==='father'||k==='mother'?(people.has(p.f[k])?p.f[k]:''):k==='spouse'?p.sp.join('; '):p.f[k];
+    if(v[k]===old)continue;
+    set(p.row,k,v[k]);
+    if(k==='spouse'){
+      for(const x of p.sp)if(!sp.includes(x))unlink(people.get(x),p.id);
+      for(const x of sp)if(!p.sp.includes(x)){const q=people.get(x);set(q.row,'spouse',[...new Set([...split(q.f.spouse),p.id])].join('; '))}
+    }
+  }
+  changed(p.id);
+}
+function add(){
+  let n=Math.max(0,...[...people.keys()].map(i=>+i.replace(/\D/g,'')||0));
+  const id='P'+String(n+1).padStart(3,'0'),r=range(ws).e.r+1;
+  set(r,'id',id);set(r,'name','New person');changed(id);
+}
+function remove(){
+  const p=people.get(sel);
+  for(const q of people.values()){
+    for(const k of ['father','mother'])if(q.f[k]===p.id)set(q.row,k,'');
+    if(split(q.f.spouse).includes(p.id))unlink(q,p.id);
+  }
+  const R=range(ws);for(let c=R.s.c;c<=R.e.c;c++)delete ws[at(p.row,c)];
+  changed(null);
+}
+function changed(id){
+  dirty=true;armed=false;sel=id;parse();
+  if(id)show(id);else $('info').textContent='';
+  if(handle)save();else $('msg').textContent='Tree updated. Choose Save spreadsheet to keep your changes.';
+}
+function contents(){
+  const ext=fileName.split('.').pop().toLowerCase();
+  if(ext==='csv')return new Blob(['\ufeff'+XLSX.utils.sheet_to_csv(ws,{blankrows:false})],{type:'text/csv'});
+  if(ext==='tsv')return new Blob([XLSX.utils.sheet_to_csv(ws,{FS:'\t',blankrows:false})]);
+  return new Blob([XLSX.write(book,{type:'array',bookType:ext==='xls'?'biff8':'xlsx'})]);
+}
+async function save(){
+  try{
+    const data=contents();
+    if(handle){const w=await handle.createWritable();await w.write(data);await w.close();$('msg').textContent='Saved to '+handle.name+'.'}
+    else{
+      if(dl)await dl.save({filename:fileName,data});
+      else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=fileName;a.click()}
+      $('msg').textContent='A copy was sent to your downloads. Use it in place of the old spreadsheet.';
+    }
+    dirty=false;
+  }catch{$('msg').textContent='Not saved. Close the file in Excel, then choose Save spreadsheet.'}
+}
+$('view').onclick=e=>{const g=e.target.closest('g');if(g)show(g.dataset.id)};
+$('view').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset.id){e.preventDefault();show(e.target.dataset.id)}};
+const fromText=t=>load(XLSX.read(t,{type:'string',raw:true}));
+async function read(f,h){
+  try{
+    const ok=/\.(csv|tsv)$/i.test(f.name)?fromText(await f.text()):load(XLSX.read(await f.arrayBuffer(),{type:'array'}));
+    if(ok){fileName=f.name;handle=h}
+  }catch{$('msg').textContent='That file could not be read. Try saving it as CSV.'}
+}
+$('open').onclick=async()=>{
+  if(dirty&&!armed){armed=true;$('msg').textContent='You have unsaved changes. Choose Open again to discard them.';return}
+  armed=false;
+  if(!window.showOpenFilePicker||self!==top){$('file').click();return}
+  try{const [h]=await showOpenFilePicker();await read(await h.getFile(),h)}catch{}
+};
+$('file').onchange=async e=>{const f=e.target.files[0];if(f)await read(f,null);e.target.value=''};
+$('draw').onclick=()=>{const t=$('paste').value.trim();if(!t){$('paste').closest('details').open=true;$('msg').textContent='Paste your rows into the box first.'}else if(fromText(t)){handle=null;fileName='family.csv'}};
+$('save').onclick=save;$('add').onclick=add;
+addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});
+$('copy').onclick=()=>{
+  const fail=()=>{$('paste').value=sample;$('paste').closest('details').open=true;$('msg').textContent='Copy the template from the box.'};
+  navigator.clipboard?navigator.clipboard.writeText(sample).then(()=>$('msg').textContent='Template copied. Paste it into a spreadsheet, then split it by commas.',fail):fail();
+};
+for(const [id,f] of [['in',1.25],['out',.8]])$(id).onclick=()=>{zoom=Math.min(2.5,Math.max(.3,zoom*f));draw()};
+try{fromText(sample)}catch{$('msg').textContent='The spreadsheet reader did not load. Refresh the page.'}
+</script>
+</body>
+</html>
