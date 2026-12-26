@@ -142,7 +142,8 @@ function parse(){
   if(map.size)draw();else $('view').textContent='No people yet. Choose Add person.';
 }
 function draw(){
-  const all=[...people.values()],W=160,H=80,GX=20,GY=56;
+  const all=[...people.values()],W=160,H=80,photoSize=36,photoGap=8;
+  const gutter=all.some(p=>p.photos.length)?photoSize+photoGap:0,GX=20+gutter;
   all.forEach(p=>p.g=0);
   for(let i=0;i<all.length+2;i++){
     let changed=false;const set=(p,g)=>{if(p.g!==g){p.g=g;changed=true}};
@@ -171,7 +172,7 @@ function draw(){
   }
   const avg=ids=>ids.length?ids.reduce((t,i)=>t+people.get(i).x,0)/ids.length:Infinity;
   const width=u=>u.length*(W+GX)-GX;
-  const place=(row,key)=>{let c=0;for(const u of row){const d=key(u);let x=isFinite(d)?Math.max(c,d-width(u)/2):c;u.x=x;u.forEach((p,i)=>p.x=x+i*(W+GX)+W/2);c=x+width(u)+GX*2}};
+  const place=(row,key)=>{let c=gutter;for(const u of row){const d=key(u);let x=isFinite(d)?Math.max(c,d-width(u)/2):c;u.x=x;u.forEach((p,i)=>p.x=x+i*(W+GX)+W/2);c=x+width(u)+GX+20}};
   const rows=gens.filter(Boolean);
   const want=u=>avg(u.flatMap(p=>p.par));
   const layout=fixed=>{
@@ -213,12 +214,14 @@ function draw(){
   for(let g=1;g<=maxG;g++)tops[g]=tops[g-1]+H+40+16*((lanes[g]||[]).length||1);
   const top=p=>tops[p.g];
   const w=Math.max(...all.map(p=>p.x))+W/2+8,h=Math.max(...all.map(top))+H+8;
-  let lines='',boxes='';
+  let lines='',boxes='',thumbIndex=0;
   for(const p of all){
     for(const s of p.sp){const b=people.get(s);if(p.id<s||!b.sp.includes(p.id))lines+=`<path class="m" d="M${p.x} ${top(p)+H/2}L${b.x} ${top(b)+H/2}"/>`}
     const life=p.born||p.died?`${p.born||'?'} – ${p.died}`:'';
     const name=p.name.length>20?p.name.slice(0,19)+'…':p.name;
-    boxes+=`<g tabindex="0" role="button" data-id="${esc(p.id)}" class="${p.id===sel?'on':''}" transform="translate(${p.x-W/2} ${top(p)})"><title>${esc(p.name)}</title><rect width="${W}" height="${H}" rx="3"/>${p.note||p.links.length?`<circle cx="${W-9}" cy="9" r="4" fill="var(--tie)"/>`:''}<text class="n" x="${W/2}" y="${p.maiden?21:27}">${esc(name)}</text>${p.maiden?`<text class="d" x="${W/2}" y="38">née ${esc(p.maiden.slice(0,18))}</text>`:''}<text class="d" x="${W/2}" y="${p.maiden?55:48}">${esc(life)}</text><text class="d" x="${W/2}" y="${p.maiden?72:68}">${esc(p.place.length>22?p.place.slice(0,21)+'…':p.place)}</text></g>`;
+    const clip='photo-clip-'+thumbIndex++;
+    const thumb=p.photos.length?`<clipPath id="${clip}"><rect x="${-gutter}" y="${(H-photoSize)/2}" width="${photoSize}" height="${photoSize}" rx="3"/></clipPath><image href="${p.photos[0]}" x="${-gutter}" y="${(H-photoSize)/2}" width="${photoSize}" height="${photoSize}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clip})"/>`:'';
+    boxes+=`<g tabindex="0" role="button" data-id="${esc(p.id)}" class="${p.id===sel?'on':''}" transform="translate(${p.x-W/2} ${top(p)})"><title>${esc(p.name)}</title>${thumb}<rect width="${W}" height="${H}" rx="3"/>${p.note||p.links.length?`<circle cx="${W-9}" cy="9" r="4" fill="var(--tie)"/>`:''}<text class="n" x="${W/2}" y="${p.maiden?21:27}">${esc(name)}</text>${p.maiden?`<text class="d" x="${W/2}" y="38">née ${esc(p.maiden.slice(0,18))}</text>`:''}<text class="d" x="${W/2}" y="${p.maiden?55:48}">${esc(life)}</text><text class="d" x="${W/2}" y="${p.maiden?72:68}">${esc(p.place.length>22?p.place.slice(0,21)+'…':p.place)}</text></g>`;
   }
   const V=[],hz=[];
   for(const f of list){
