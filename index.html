@@ -24,6 +24,7 @@ svg rect{fill:var(--card);stroke:var(--line)}svg g{cursor:pointer}svg g.on rect{
 svg text{fill:var(--ink);text-anchor:middle}svg .n{font-size:14px;font-weight:700}svg .d{font-size:12px;fill:var(--soft)}
 path{fill:none;stroke:var(--line);stroke-width:1.5}path.m{stroke:var(--tie);stroke-width:2.5}
 #info{margin-top:12px;max-width:520px}#info label{display:block;margin:8px 0}#info input,#info select,#info textarea{display:block;box-sizing:border-box;width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);padding:5px}.note{white-space:pre-wrap;overflow-wrap:anywhere}a{color:var(--tie)}#msg{color:var(--tie)}
+#photos{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}#photos figure{margin:0;display:grid;gap:4px}#photos img{width:100px;height:100px;object-fit:cover;border-radius:4px}#photos button{padding:2px 8px;font-size:13px}
 </style>
 </head>
 <body>
@@ -56,6 +57,56 @@ P007,Peter Lowe,1948,2019,Derby,,,P006
 P008,David Hale,1954,,Sheffield,P003,P004,
 P009,Anna Lowe,1979,,London,P007,P006,`;
 let people=new Map(),zoom=1,sel=null,size=[0,0];
+let pendingPhotos=[],photoTask=0,photoBusy=false;
+const validPhoto=v=>typeof v==='string'&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+function photoColumns(s){
+  const R=range(s),out=[];
+  for(let c=R.s.c;c<=R.e.c;c++){
+    const h=String(s[at(R.s.r,c)]?.v||'').trim().toLowerCase().match(/^photos(?: (\d+))?$/);
+    if(h)out.push({c,n:Number(h[1]||1)});
+  }
+  return out.sort((a,b)=>a.n-b.n);
+}
+function readPhotos(s,r,columns){
+  try{const a=JSON.parse(columns.map(({c})=>s[at(r,c)]?.v||'').join(''));return Array.isArray(a)?a.filter(validPhoto):[]}catch{return []}
+}
+function savePhotos(r,photos){
+  const chunks=(photos.length?JSON.stringify(photos):'').match(/.{1,30000}/g)||[];
+  const existing=photoColumns(ws),R=range(ws);
+  for(let i=existing.length;i<chunks.length;i++){
+    const c=++R.e.c;
+    ws[at(R.s.r,c)]={t:'s',v:'Photos'+(i? ' '+(i+1):'')};
+    existing.push({c,n:i+1});
+  }
+  for(let i=0;i<existing.length;i++){
+    const cell=at(r,existing[i].c);
+    if(chunks[i])ws[cell]={t:'s',v:chunks[i]};else delete ws[cell];
+  }
+  R.e.r=Math.max(R.e.r,r);ws['!ref']=XLSX.utils.encode_range(R);
+}
+async function preparePhoto(file){
+  if(!/^image\/(jpeg|png|webp|gif|bmp)$/i.test(file.type))throw Error('Choose a JPEG, PNG, WebP, GIF or BMP image.');
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();img.src=url;await img.decode();
+    const scale=Math.min(1,1200/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    const data=canvas.toDataURL('image/webp',0.82);
+    if(!validPhoto(data))throw Error('Could not convert this image.');
+    return data;
+  }finally{URL.revokeObjectURL(url)}
+}
+function renderPhotos(){
+  const box=$('photos');box.replaceChildren();
+  pendingPhotos.forEach((src,i)=>{
+    const fig=document.createElement('figure'),img=document.createElement('img'),button=document.createElement('button');
+    img.src=src;img.alt='Person photo '+(i+1);button.textContent='Remove';
+    button.onclick=()=>{pendingPhotos.splice(i,1);renderPhotos()};
+    fig.append(img,button);box.append(fig);
+  });
+}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let book,ws,cols,fileName='family.csv',handle=null,dl=null,dirty=false,armed=false;
 window.claude?.use?.('downloads').then(d=>dl=d);
@@ -71,12 +122,12 @@ function load(wb){
 }
 function parse(){
   cols=columns(ws);
-  const R=range(ws),map=new Map(),dup=[],missing=new Set();
+  const R=range(ws),map=new Map(),dup=[],missing=new Set(),pc=photoColumns(ws);
   for(let r=R.s.r+1;r<=R.e.r;r++){
     const f={};for(const k in ALIAS){const x=cols[k]==null?null:ws[at(r,cols[k])];f[k]=x?String(x.w??XLSX.utils.format_cell(x)).trim():''}
     if(!f.id||!f.name)continue;
     if(map.has(f.id))dup.push(f.id);
-    map.set(f.id,{...f,f,row:r,par:[f.father,f.mother].filter(Boolean),sp:split(f.spouse),links:f.links.split(/[\s;]+/).filter(u=>/^https?:\/\//i.test(u)),kids:[]});
+    map.set(f.id,{...f,f,row:r,photos:readPhotos(ws,r,pc),par:[f.father,f.mother].filter(Boolean),sp:split(f.spouse),links:f.links.split(/[\s;]+/).filter(u=>/^https?:\/\//i.test(u)),kids:[]});
   }
   for(const p of map.values()){
     for(const x of [...p.par,...p.sp])if(!map.has(x))missing.add(x);
@@ -189,15 +240,27 @@ function draw(){
   $('view').innerHTML=`<svg viewBox="0 0 ${size[0]} ${h}" width="${size[0]*zoom}" height="${h*zoom}">${lines}${boxes}</svg>`;
 }
 function show(id){
-  sel=id;const p=people.get(id);
+  sel=id;const p=people.get(id);photoTask++;photoBusy=false;pendingPhotos=[...p.photos];
   const below=new Set([id]);for(const i of below)for(const k of people.get(i).kids)below.add(k);
   const input=(k,v)=>`<label>${LABEL[k]}<input id="e_${k}" value="${esc(v)}"></label>`;
   const area=(k,v)=>`<label>${LABEL[k]}<textarea id="e_${k}">${esc(v)}</textarea></label>`;
   const pick=(k,label)=>`<label>${label}<select id="e_${k}"><option value="">Not recorded</option>${[...people.values()].filter(q=>!below.has(q.id)).map(q=>`<option value="${esc(q.id)}"${q.id===p[k]?' selected':''}>${esc(q.name)} (${esc(q.id)})</option>`).join('')}</select></label>`;
   $('info').innerHTML=`<h2>${esc(p.name)}${p.maiden?', née '+esc(p.maiden):''} (${esc(p.id)})</h2><p>Children: ${p.kids.map(i=>esc(people.get(i).name)).join(', ')||'Not recorded'}</p>`
+  +`<h2>Photos</h2><div id="photos"></div><label>Add photos<input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" multiple></label>`
   +input('name',p.name)+input('maiden',p.maiden)+input('born',p.born)+input('died',p.died)+input('place',p.place)+pick('father','Father')+pick('mother','Mother')
   +input('spouse',p.sp.join('; '))+area('note',p.note)+area('links',p.f.links)
   +`<p>${p.links.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join('<br>')}</p><div class="bar"><button id="apply">Apply changes</button><button id="del">Delete person</button></div>`;
+  renderPhotos();
+  $('photoFile').onchange=async e=>{
+    const files=[...e.target.files],task=++photoTask;
+    if(!files.length)return;
+    photoBusy=true;$('apply').disabled=true;
+    try{
+      const photos=[];for(const file of files)photos.push(await preparePhoto(file));
+      if(task===photoTask){pendingPhotos.push(...photos);renderPhotos();$('msg').textContent='Photos added. Apply changes to save them to this person.'}
+    }catch(err){if(task===photoTask)$('msg').textContent=err.message||'Could not read that image.'}
+    finally{if(task===photoTask){photoBusy=false;$('apply').disabled=false;e.target.value=''}}
+  };
   $('apply').onclick=apply;
   $('del').onclick=e=>{if(e.target.dataset.sure)remove();else{e.target.dataset.sure=1;e.target.textContent='Confirm delete'}};
   document.querySelectorAll('svg g').forEach(g=>g.classList.toggle('on',g.dataset.id===id));
@@ -210,6 +273,7 @@ function set(r,k,v){
 }
 const unlink=(q,id)=>set(q.row,'spouse',split(q.f.spouse).filter(x=>x!==id).join('; '));
 function apply(){
+  if(photoBusy)return;
   const p=people.get(sel),v={};
   for(const k in ALIAS)if(k!=='id')v[k]=$('e_'+k).value.trim();
   if(!v.name){$('msg').textContent='Enter a name.';return}
@@ -224,6 +288,7 @@ function apply(){
       for(const x of sp)if(!p.sp.includes(x)){const q=people.get(x);set(q.row,'spouse',[...new Set([...split(q.f.spouse),p.id])].join('; '))}
     }
   }
+  if(JSON.stringify(pendingPhotos)!==JSON.stringify(p.photos))savePhotos(p.row,pendingPhotos);
   changed(p.id);
 }
 function add(){
