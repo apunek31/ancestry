@@ -25,27 +25,55 @@ svg text{fill:var(--ink);text-anchor:middle}svg .n{font-size:14px;font-weight:70
 path{fill:none;stroke:var(--line);stroke-width:1.5}path.m{stroke:var(--tie);stroke-width:2.5}
 #info{margin-top:12px;max-width:520px}#info label{display:block;margin:8px 0}#info input,#info select,#info textarea{display:block;box-sizing:border-box;width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);padding:5px}.note{white-space:pre-wrap;overflow-wrap:anywhere}a{color:var(--tie)}#msg{color:var(--tie)}
 #photos{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}#photos figure{margin:0;display:grid;gap:4px}#photos img{width:100px;height:100px;object-fit:cover;border-radius:4px}#photos button{padding:2px 8px;font-size:13px}
+.language{display:flex;align-items:center;gap:8px;margin:8px 0}.language select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:5px}
 </style>
 </head>
 <body>
-<h1>Your family tree</h1>
-<p>An example family is shown. Open your own spreadsheet, then tap a person to edit them. Your file stays in your browser.</p>
+<h1 data-i18n="heading">Your family tree</h1>
+<p data-i18n="intro">An example family is shown. Open your own spreadsheet, then tap a person to edit them. Your file stays in your browser.</p>
+<label class="language"><span data-i18n="language">Language</span><select id="language"><option value="en" lang="en">English</option><option value="uk" lang="uk">Українська</option></select></label>
 <div class="bar">
-<button id="open">Open spreadsheet</button><input type="file" id="file" hidden>
-<button id="save">Save spreadsheet</button><button id="add">Add person</button>
-<button id="draw">Draw pasted rows</button>
-<button id="copy">Copy template</button>
-<button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button>
+<button id="open" data-i18n="open">Open spreadsheet</button><input type="file" id="file" hidden>
+<button id="save" data-i18n="save">Save spreadsheet</button><button id="add" data-i18n="add">Add person</button>
+<button id="draw" data-i18n="draw">Draw pasted rows</button><button id="copy" data-i18n="copy">Copy template</button>
+<button id="out" aria-label="Zoom out" data-i18n-aria="zoomOut">−</button><button id="in" aria-label="Zoom in" data-i18n-aria="zoomIn">+</button>
 </div>
-<details><summary>Paste rows or see the columns</summary>
-<p>Columns: ID, Name, Born, Died, Birthplace, Father ID, Mother ID, Spouse ID, Comments, Links, Birth surname. Only ID and Name are required. Separate several spouses with a semicolon, and several links with a space. Links start with http:// or https://.</p>
-<textarea id="paste" aria-label="Spreadsheet rows"></textarea></details>
+<details><summary data-i18n="pasteTitle">Paste rows or see the columns</summary>
+<p data-i18n="columnsHelp"></p>
+<textarea id="paste" aria-label="Spreadsheet rows" data-i18n-aria="rows"></textarea></details>
 <p id="msg" role="status"></p>
 <div id="view"></div>
 <div id="info"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
+const translations={
+  en:{
+    title:'Family tree from a spreadsheet',heading:'Your family tree',intro:'An example family is shown. Open your own spreadsheet, then tap a person to edit them. Your file stays in your browser.',language:'Language',open:'Open spreadsheet',save:'Save spreadsheet',add:'Add person',draw:'Draw pasted rows',copy:'Copy template',zoomOut:'Zoom out',zoomIn:'Zoom in',pasteTitle:'Paste rows or see the columns',rows:'Spreadsheet rows',
+    columnsHelp:'Columns: ID, Name, Born, Died, Birthplace, Father ID, Mother ID, Spouse ID, Comments, Links, Birth surname. Only ID and Name are required. Separate several spouses with a semicolon, and several links with a space. Links start with http:// or https://.',
+    id:'ID',name:'Name',maiden:'Birth surname',born:'Born',died:'Died',place:'Birthplace',father:'Father',mother:'Mother',spouse:'Spouse ID',note:'Comments',links:'Links',photos:'Photos',addPhotos:'Add photos',photoAlt:'Person photo {n}',remove:'Remove',children:'Children',notRecorded:'Not recorded',nee:'née',apply:'Apply changes',delete:'Delete person',confirmDelete:'Confirm delete',newPerson:'New person',
+    noPeopleFound:'No people found. The first row needs the headings ID and Name.',missingIds:'IDs not found: {ids}',duplicateIds:'Repeated IDs (last row used): {ids}',emptyTree:'No people yet. Choose Add person.',photoType:'Choose a JPEG, PNG, WebP, GIF or BMP image.',photoError:'Could not read or convert that image.',photosAdded:'Photos added. Apply changes to save them to this person.',enterName:'Enter a name.',badSpouse:'Spouse ID must belong to another person: {ids}',updated:'Tree updated. Choose Save spreadsheet to keep your changes.',saved:'Saved to {name}.',downloaded:'A copy was sent to your downloads. Use it in place of the old spreadsheet.',saveError:'Not saved. Close the file in Excel, then choose Save spreadsheet.',readError:'That file could not be read. Try saving it as CSV.',unsaved:'You have unsaved changes. Choose Open again to discard them.',pasteFirst:'Paste your rows into the box first.',copyFallback:'Copy the template from the box.',copied:'Template copied. Paste it into a spreadsheet, then split it by commas.',readerError:'The spreadsheet reader did not load. Refresh the page.'
+  },
+  uk:{
+    title:'Родинне дерево з електронної таблиці',heading:'Ваше родинне дерево',intro:'Показано приклад родини. Відкрийте свою таблицю, а потім натисніть на людину, щоб редагувати її дані. Файл залишається у вашому браузері.',language:'Мова',open:'Відкрити таблицю',save:'Зберегти таблицю',add:'Додати людину',draw:'Побудувати з рядків',copy:'Копіювати шаблон',zoomOut:'Зменшити',zoomIn:'Збільшити',pasteTitle:'Вставити рядки або переглянути стовпці',rows:'Рядки таблиці',
+    columnsHelp:'Стовпці — ID, Ім’я, Народження, Смерть, Місце народження, ID батька, ID матері, ID подружжя, Коментарі, Посилання, Прізвище при народженні. Також підтримуються англійські заголовки. Обов’язкові лише ID та ім’я. Кілька ID подружжя розділяйте крапкою з комою, а посилання — пробілом. Посилання починаються з http:// або https://.',
+    id:'ID',name:'Ім’я',maiden:'Прізвище при народженні',born:'Народження',died:'Смерть',place:'Місце народження',father:'Батько',mother:'Мати',spouse:'ID подружжя',note:'Коментарі',links:'Посилання',photos:'Фотографії',addPhotos:'Додати фото',photoAlt:'Фото людини {n}',remove:'Видалити фото',children:'Діти',notRecorded:'Не вказано',nee:'при народженні',apply:'Застосувати зміни',delete:'Видалити людину',confirmDelete:'Підтвердити видалення',newPerson:'Нова людина',
+    noPeopleFound:'Людей не знайдено. Перший рядок має містити заголовки ID та Ім’я (або Name).',missingIds:'ID не знайдено: {ids}',duplicateIds:'Повторювані ID (використано останній рядок): {ids}',emptyTree:'Людей ще немає. Виберіть «Додати людину».',photoType:'Виберіть зображення JPEG, PNG, WebP, GIF або BMP.',photoError:'Не вдалося прочитати або перетворити зображення.',photosAdded:'Фото додано. Застосуйте зміни, щоб зберегти їх для цієї людини.',enterName:'Введіть ім’я.',badSpouse:'ID подружжя має належати іншій людині: {ids}',updated:'Дерево оновлено. Виберіть «Зберегти таблицю», щоб зберегти зміни.',saved:'Збережено у {name}.',downloaded:'Копію надіслано до завантажень. Використайте її замість старої таблиці.',saveError:'Не збережено. Закрийте файл в Excel і знову виберіть «Зберегти таблицю».',readError:'Не вдалося прочитати файл. Спробуйте зберегти його як CSV.',unsaved:'Є незбережені зміни. Ще раз виберіть «Відкрити таблицю», щоб їх відкинути.',pasteFirst:'Спочатку вставте рядки в поле.',copyFallback:'Скопіюйте шаблон із поля.',copied:'Шаблон скопійовано. Вставте його в таблицю та розділіть за комами.',readerError:'Засіб читання таблиць не завантажився. Оновіть сторінку.'
+  }
+};
+let language='en',statusParts=[];
+function tr(key,params={}){return (translations[language][key]??translations.en[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(params[k]??''))}
+function refreshStatus(){$('msg').textContent=statusParts.map(([key,params])=>tr(key,params)).join(' ')}
+function status(key='',params={}){statusParts=key?[[key,params]]:[];refreshStatus()}
+function localize(){
+  document.documentElement.lang=language;document.title=tr('title');
+  document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=tr(el.dataset.i18n));
+  document.querySelectorAll('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',tr(el.dataset.i18nAria)));
+  document.querySelectorAll('[data-photo-alt]').forEach(el=>el.alt=tr('photoAlt',{n:el.dataset.photoAlt}));
+  refreshStatus();
+}
+
+const span=key=>`<span data-i18n="${key}">${tr(key)}</span>`;
 const sample=`ID,Name,Born,Died,Birthplace,Father ID,Mother ID,Spouse ID,Comments,Links,Birth surname
 P001,Arthur Hale,1891,1960,Leeds,,,P002,"Railway worker, according to family stories",https://www.freebmd.org.uk
 P002,Edith Hale,1894,1975,York,,,P001,,,Marsh
@@ -62,7 +90,7 @@ const validPhoto=v=>typeof v==='string'&&/^data:image\/(?:jpeg|png|webp);base64,
 function photoColumns(s){
   const R=range(s),out=[];
   for(let c=R.s.c;c<=R.e.c;c++){
-    const h=String(s[at(R.s.r,c)]?.v||'').trim().toLowerCase().match(/^photos(?: (\d+))?$/);
+    const h=String(s[at(R.s.r,c)]?.v||'').trim().toLowerCase().match(/^(?:photos|фото|фотографії)(?: (\d+))?$/);
     if(h)out.push({c,n:Number(h[1]||1)});
   }
   return out.sort((a,b)=>a.n-b.n);
@@ -75,7 +103,7 @@ function savePhotos(r,photos){
   const existing=photoColumns(ws),R=range(ws);
   for(let i=existing.length;i<chunks.length;i++){
     const c=++R.e.c;
-    ws[at(R.s.r,c)]={t:'s',v:'Photos'+(i? ' '+(i+1):'')};
+    ws[at(R.s.r,c)]={t:'s',v:(language==='uk'?'Фото':'Photos')+(i? ' '+(i+1):'')};
     existing.push({c,n:i+1});
   }
   for(let i=0;i<existing.length;i++){
@@ -85,7 +113,7 @@ function savePhotos(r,photos){
   R.e.r=Math.max(R.e.r,r);ws['!ref']=XLSX.utils.encode_range(R);
 }
 async function preparePhoto(file){
-  if(!/^image\/(jpeg|png|webp|gif|bmp)$/i.test(file.type))throw Error('Choose a JPEG, PNG, WebP, GIF or BMP image.');
+  if(!/^image\/(jpeg|png|webp|gif|bmp)$/i.test(file.type))throw Error('photoType');
   const url=URL.createObjectURL(file);
   try{
     const img=new Image();img.src=url;await img.decode();
@@ -94,7 +122,7 @@ async function preparePhoto(file){
     canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
     canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
     const data=canvas.toDataURL('image/webp',0.82);
-    if(!validPhoto(data))throw Error('Could not convert this image.');
+    if(!validPhoto(data))throw Error('photoError');
     return data;
   }finally{URL.revokeObjectURL(url)}
 }
@@ -102,7 +130,7 @@ function renderPhotos(){
   const box=$('photos');box.replaceChildren();
   pendingPhotos.forEach((src,i)=>{
     const fig=document.createElement('figure'),img=document.createElement('img'),button=document.createElement('button');
-    img.src=src;img.alt='Person photo '+(i+1);button.textContent='Remove';
+    img.src=src;img.dataset.photoAlt=i+1;img.alt=tr('photoAlt',{n:i+1});button.dataset.i18n='remove';button.textContent=tr('remove');
     button.onclick=()=>{pendingPhotos.splice(i,1);renderPhotos()};
     fig.append(img,button);box.append(fig);
   });
@@ -110,14 +138,17 @@ function renderPhotos(){
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let book,ws,cols,fileName='family.csv',handle=null,dl=null,dirty=false,armed=false;
 window.claude?.use?.('downloads').then(d=>dl=d);
-const ALIAS={id:['id','personid'],name:['name'],maiden:['birthsurname','maidenname','maiden','nee','ne','surnameatbirth'],born:['born'],died:['died'],place:['birthplace'],father:['fatherid'],mother:['motherid'],spouse:['spouseid'],note:['comments','comment','notes'],links:['links','link']};
+const ALIAS={id:['id','personid','ідентифікатор'],name:['name','імя','піб'],maiden:['birthsurname','maidenname','maiden','nee','ne','surnameatbirth','прізвищепри народженні'.replaceAll(' ','')],born:['born','народження','датанародження'],died:['died','смерть','датасмерті'],place:['birthplace','місценародження'],father:['fatherid','idбатька','батько'],mother:['motherid','idматері','мати'],spouse:['spouseid','idподружжя'],note:['comments','comment','notes','коментарі','примітки'],links:['links','link','посилання']};
 const LABEL={id:'ID',name:'Name',maiden:'Birth surname',born:'Born',died:'Died',place:'Birthplace',father:'Father ID',mother:'Mother ID',spouse:'Spouse ID',note:'Comments',links:'Links'};
+const UK_COLUMNS={id:'ID',name:'Ім’я',maiden:'Прізвище при народженні',born:'Народження',died:'Смерть',place:'Місце народження',father:'ID батька',mother:'ID матері',spouse:'ID подружжя',note:'Коментарі',links:'Посилання'};
+const sheetLabel=k=>language==='uk'?UK_COLUMNS[k]:LABEL[k];
+const template=()=>language==='uk'?sample.replace(/^[^\r\n]+/,['id','name','born','died','place','father','mother','spouse','note','links','maiden'].map(k=>UK_COLUMNS[k]).join(',')):sample;
 const at=(r,c)=>XLSX.utils.encode_cell({r,c}),range=s=>XLSX.utils.decode_range(s['!ref']||'A1');
 const split=v=>v.split(';').map(x=>x.trim()).filter(Boolean);
-function columns(s){const R=range(s),c={};for(let i=R.s.c;i<=R.e.c;i++){const x=s[at(R.s.r,i)];if(!x)continue;const h=String(x.v).toLowerCase().replace(/[^a-z]/g,'');for(const k in ALIAS)if(ALIAS[k].includes(h))c[k]=i}return c}
+function columns(s){const R=range(s),c={};for(let i=R.s.c;i<=R.e.c;i++){const x=s[at(R.s.r,i)];if(!x)continue;const h=String(x.v).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');for(const k in ALIAS)if(ALIAS[k].includes(h))c[k]=i}return c}
 function load(wb){
   const s=wb.Sheets[wb.SheetNames[0]],c=columns(s);
-  if(c.id==null||c.name==null){$('msg').textContent='No people found. The first row needs the headings ID and Name.';return false}
+  if(c.id==null||c.name==null){status('noPeopleFound');return false}
   book=wb;ws=s;sel=null;dirty=false;$('info').textContent='';parse();return true;
 }
 function parse(){
@@ -138,8 +169,10 @@ function parse(){
     for(const x of p.par)map.get(x).kids.push(p.id);
   }
   people=map;
-  $('msg').textContent=[missing.size&&'IDs not found: '+[...missing].join(', '),dup.length&&'Repeated IDs (last row used): '+dup.join(', ')].filter(Boolean).join('. ');
-  if(map.size)draw();else $('view').textContent='No people yet. Choose Add person.';
+  statusParts=[];
+  if(missing.size)statusParts.push(['missingIds',{ids:[...missing].join(', ')}]);
+  if(dup.length)statusParts.push(['duplicateIds',{ids:dup.join(', ')}]);refreshStatus();
+  if(map.size)draw();else $('view').textContent=tr('emptyTree');
 }
 function draw(){
   const all=[...people.values()],W=224,H=84,photoSize=64,photoInset=8,GX=20;
@@ -230,7 +263,7 @@ function draw(){
     const name=fit(p.name,textWidth,nameFont);
     const clip='photo-clip-'+thumbIndex++;
     const thumb=p.photos.length?`<clipPath id="${clip}"><rect x="${photoInset}" y="${(H-photoSize)/2}" width="${photoSize}" height="${photoSize}" rx="3"/></clipPath><image href="${p.photos[0]}" x="${photoInset}" y="${(H-photoSize)/2}" width="${photoSize}" height="${photoSize}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clip})"/>`:'';
-    boxes+=`<g tabindex="0" role="button" data-id="${esc(p.id)}" class="${p.id===sel?'on':''}" transform="translate(${p.x-W/2} ${top(p)})"><title>${esc(p.name)}</title><rect width="${W}" height="${H}" rx="3"/>${thumb}${p.note||p.links.length?`<circle cx="${W-9}" cy="9" r="4" fill="var(--tie)"/>`:''}<text class="n" x="${tx}" y="${p.maiden?21:27}">${esc(name)}</text>${p.maiden?`<text class="d" x="${tx}" y="38">née ${esc(fit(p.maiden,textWidth-26,detailFont))}</text>`:''}<text class="d" x="${tx}" y="${p.maiden?55:48}">${esc(fit(life,textWidth,detailFont))}</text><text class="d" x="${tx}" y="${p.maiden?72:68}">${esc(fit(p.place,textWidth,detailFont))}</text></g>`;
+    boxes+=`<g tabindex="0" role="button" data-id="${esc(p.id)}" class="${p.id===sel?'on':''}" transform="translate(${p.x-W/2} ${top(p)})"><title>${esc(p.name)}</title><rect width="${W}" height="${H}" rx="3"/>${thumb}${p.note||p.links.length?`<circle cx="${W-9}" cy="9" r="4" fill="var(--tie)"/>`:''}<text class="n" x="${tx}" y="${p.maiden?21:27}">${esc(name)}</text>${p.maiden?`<text class="d" x="${tx}" y="38">${esc(tr('nee'))} ${esc(fit(p.maiden,textWidth-50,detailFont))}</text>`:''}<text class="d" x="${tx}" y="${p.maiden?55:48}">${esc(fit(life,textWidth,detailFont))}</text><text class="d" x="${tx}" y="${p.maiden?72:68}">${esc(fit(p.place,textWidth,detailFont))}</text></g>`;
   }
   const V=[],hz=[];
   for(const f of list){
@@ -254,14 +287,14 @@ function draw(){
 function show(id){
   sel=id;const p=people.get(id);photoTask++;photoBusy=false;pendingPhotos=[...p.photos];
   const below=new Set([id]);for(const i of below)for(const k of people.get(i).kids)below.add(k);
-  const input=(k,v)=>`<label>${LABEL[k]}<input id="e_${k}" value="${esc(v)}"></label>`;
-  const area=(k,v)=>`<label>${LABEL[k]}<textarea id="e_${k}">${esc(v)}</textarea></label>`;
-  const pick=(k,label)=>`<label>${label}<select id="e_${k}"><option value="">Not recorded</option>${[...people.values()].filter(q=>!below.has(q.id)).map(q=>`<option value="${esc(q.id)}"${q.id===p[k]?' selected':''}>${esc(q.name)} (${esc(q.id)})</option>`).join('')}</select></label>`;
-  $('info').innerHTML=`<h2>${esc(p.name)}${p.maiden?', née '+esc(p.maiden):''} (${esc(p.id)})</h2><p>Children: ${p.kids.map(i=>esc(people.get(i).name)).join(', ')||'Not recorded'}</p>`
-  +`<h2>Photos</h2><div id="photos"></div><label>Add photos<input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" multiple></label>`
-  +input('name',p.name)+input('maiden',p.maiden)+input('born',p.born)+input('died',p.died)+input('place',p.place)+pick('father','Father')+pick('mother','Mother')
+  const input=(k,v)=>`<label>${span(k)}<input id="e_${k}" value="${esc(v)}"></label>`;
+  const area=(k,v)=>`<label>${span(k)}<textarea id="e_${k}">${esc(v)}</textarea></label>`;
+  const pick=(k,label)=>`<label>${span(label)}<select id="e_${k}"><option value="" data-i18n="notRecorded">${tr('notRecorded')}</option>${[...people.values()].filter(q=>!below.has(q.id)).map(q=>`<option value="${esc(q.id)}"${q.id===p[k]?' selected':''}>${esc(q.name)} (${esc(q.id)})</option>`).join('')}</select></label>`;
+  $('info').innerHTML=`<h2>${esc(p.name)}${p.maiden?', '+span('nee')+' '+esc(p.maiden):''} (${esc(p.id)})</h2><p>${span('children')}: ${p.kids.map(i=>esc(people.get(i).name)).join(', ')||span('notRecorded')}</p>`
+  +`<h2>${span('photos')}</h2><div id="photos"></div><label>${span('addPhotos')}<input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" multiple></label>`
+  +input('name',p.name)+input('maiden',p.maiden)+input('born',p.born)+input('died',p.died)+input('place',p.place)+pick('father','father')+pick('mother','mother')
   +input('spouse',p.sp.join('; '))+area('note',p.note)+area('links',p.f.links)
-  +`<p>${p.links.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join('<br>')}</p><div class="bar"><button id="apply">Apply changes</button><button id="del">Delete person</button></div>`;
+  +`<p>${p.links.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join('<br>')}</p><div class="bar"><button id="apply" data-i18n="apply">${tr('apply')}</button><button id="del" data-i18n="delete">${tr('delete')}</button></div>`;
   renderPhotos();
   $('photoFile').onchange=async e=>{
     const files=[...e.target.files],task=++photoTask;
@@ -269,17 +302,17 @@ function show(id){
     photoBusy=true;$('apply').disabled=true;
     try{
       const photos=[];for(const file of files)photos.push(await preparePhoto(file));
-      if(task===photoTask){pendingPhotos.push(...photos);renderPhotos();$('msg').textContent='Photos added. Apply changes to save them to this person.'}
-    }catch(err){if(task===photoTask)$('msg').textContent=err.message||'Could not read that image.'}
+      if(task===photoTask){pendingPhotos.push(...photos);renderPhotos();status('photosAdded')}
+    }catch(err){if(task===photoTask)status(err.message==='photoType'?'photoType':'photoError')}
     finally{if(task===photoTask){photoBusy=false;$('apply').disabled=false;e.target.value=''}}
   };
   $('apply').onclick=apply;
-  $('del').onclick=e=>{if(e.target.dataset.sure)remove();else{e.target.dataset.sure=1;e.target.textContent='Confirm delete'}};
+  $('del').onclick=e=>{if(e.target.dataset.sure)remove();else{e.target.dataset.sure=1;e.target.dataset.i18n='confirmDelete';e.target.textContent=tr('confirmDelete')}};
   document.querySelectorAll('svg g').forEach(g=>g.classList.toggle('on',g.dataset.id===id));
 }
 function set(r,k,v){
   const R=range(ws);let c=cols[k];
-  if(c==null){if(!v)return;c=cols[k]=++R.e.c;ws[at(R.s.r,c)]={t:'s',v:LABEL[k]}}
+  if(c==null){if(!v)return;c=cols[k]=++R.e.c;ws[at(R.s.r,c)]={t:'s',v:sheetLabel(k)}}
   if(v)ws[at(r,c)]={t:'s',v};else delete ws[at(r,c)];
   R.e.r=Math.max(R.e.r,r);ws['!ref']=XLSX.utils.encode_range(R);
 }
@@ -288,9 +321,9 @@ function apply(){
   if(photoBusy)return;
   const p=people.get(sel),v={};
   for(const k in ALIAS)if(k!=='id')v[k]=$('e_'+k).value.trim();
-  if(!v.name){$('msg').textContent='Enter a name.';return}
+  if(!v.name){status('enterName');return}
   const sp=split(v.spouse),bad=sp.filter(x=>x===p.id||!people.has(x));
-  if(bad.length){$('msg').textContent='Spouse ID must belong to another person: '+bad.join(', ');return}
+  if(bad.length){status('badSpouse',{ids:bad.join(', ')});return}
   for(const k in v){
     const old=k==='father'||k==='mother'?(people.has(p.f[k])?p.f[k]:''):k==='spouse'?p.sp.join('; '):p.f[k];
     if(v[k]===old)continue;
@@ -306,7 +339,7 @@ function apply(){
 function add(){
   let n=Math.max(0,...[...people.keys()].map(i=>+i.replace(/\D/g,'')||0));
   const id='P'+String(n+1).padStart(3,'0'),r=range(ws).e.r+1;
-  set(r,'id',id);set(r,'name','New person');changed(id);
+  set(r,'id',id);set(r,'name',tr('newPerson'));changed(id);
 }
 function remove(){
   const p=people.get(sel);
@@ -320,7 +353,7 @@ function remove(){
 function changed(id){
   dirty=true;armed=false;sel=id;parse();
   if(id)show(id);else $('info').textContent='';
-  if(handle)save();else $('msg').textContent='Tree updated. Choose Save spreadsheet to keep your changes.';
+  if(handle)save();else status('updated');
 }
 function contents(){
   const ext=fileName.split('.').pop().toLowerCase();
@@ -331,14 +364,14 @@ function contents(){
 async function save(){
   try{
     const data=contents();
-    if(handle){const w=await handle.createWritable();await w.write(data);await w.close();$('msg').textContent='Saved to '+handle.name+'.'}
+    if(handle){const w=await handle.createWritable();await w.write(data);await w.close();status('saved',{name:handle.name})}
     else{
       if(dl)await dl.save({filename:fileName,data});
       else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=fileName;a.click()}
-      $('msg').textContent='A copy was sent to your downloads. Use it in place of the old spreadsheet.';
+      status('downloaded');
     }
     dirty=false;
-  }catch{$('msg').textContent='Not saved. Close the file in Excel, then choose Save spreadsheet.'}
+  }catch{status('saveError')}
 }
 $('view').onclick=e=>{const g=e.target.closest('g');if(g)show(g.dataset.id)};
 $('view').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset.id){e.preventDefault();show(e.target.dataset.id)}};
@@ -348,24 +381,30 @@ async function read(f,h){
     const b=await f.arrayBuffer(),m=new Uint8Array(b.slice(0,2)),binary=(m[0]===80&&m[1]===75)||(m[0]===208&&m[1]===207);
     const ok=binary?load(XLSX.read(b,{type:'array'})):fromText(new TextDecoder().decode(b));
     if(ok){fileName=binary||/\.(csv|tsv)$/i.test(f.name)?f.name:f.name+'.csv';handle=h}
-  }catch{$('msg').textContent='That file could not be read. Try saving it as CSV.'}
+  }catch{status('readError')}
 }
 $('open').onclick=async()=>{
-  if(dirty&&!armed){armed=true;$('msg').textContent='You have unsaved changes. Choose Open again to discard them.';return}
+  if(dirty&&!armed){armed=true;status('unsaved');return}
   armed=false;
   if(!window.showOpenFilePicker||self!==top){$('file').click();return}
   try{const [h]=await showOpenFilePicker();await read(await h.getFile(),h)}catch(e){if(e.name!=='AbortError')$('file').click()}
 };
 $('file').onchange=async e=>{const f=e.target.files[0];if(f)await read(f,null);e.target.value=''};
-$('draw').onclick=()=>{const t=$('paste').value.trim();if(!t){$('paste').closest('details').open=true;$('msg').textContent='Paste your rows into the box first.'}else if(fromText(t)){handle=null;fileName='family.csv'}};
+$('draw').onclick=()=>{const t=$('paste').value.trim();if(!t){$('paste').closest('details').open=true;status('pasteFirst')}else if(fromText(t)){handle=null;fileName='family.csv'}};
 $('save').onclick=save;$('add').onclick=add;
 addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});
 $('copy').onclick=()=>{
-  const fail=()=>{$('paste').value=sample;$('paste').closest('details').open=true;$('msg').textContent='Copy the template from the box.'};
-  navigator.clipboard?navigator.clipboard.writeText(sample).then(()=>$('msg').textContent='Template copied. Paste it into a spreadsheet, then split it by commas.',fail):fail();
+  const fail=()=>{$('paste').value=template();$('paste').closest('details').open=true;status('copyFallback')};
+  navigator.clipboard?navigator.clipboard.writeText(template()).then(()=>status('copied'),fail):fail();
 };
 for(const [id,f] of [['in',1.25],['out',.8]])$(id).onclick=()=>{zoom=Math.min(2.5,Math.max(.3,zoom*f));draw()};
-try{fromText(sample)}catch{$('msg').textContent='The spreadsheet reader did not load. Refresh the page.'}
+$('language').value='en';
+$('language').onchange=e=>{
+  language=e.target.value==='uk'?'uk':'en';localize();
+  if(people.size)draw();else if(book)$('view').textContent=tr('emptyTree');
+};
+localize();
+try{fromText(sample)}catch{status('readerError')}
 </script>
 </body>
 </html>
