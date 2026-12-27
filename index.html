@@ -22,7 +22,7 @@ textarea{width:100%;box-sizing:border-box;height:110px;background:var(--card);co
 svg{display:block;margin:auto}
 svg rect{fill:var(--card);stroke:var(--line)}svg g{cursor:pointer}svg g.on rect{stroke:var(--tie);stroke-width:3}
 svg text{fill:var(--ink);text-anchor:middle}svg .n{font-size:14px;font-weight:700}svg .d{font-size:12px;fill:var(--soft)}
-path{fill:none;stroke:var(--line);stroke-width:1.5}path.m{stroke:var(--tie);stroke-width:2.5}
+path{fill:none;stroke:var(--line);stroke-width:1.5}path.m{stroke:var(--tie);stroke-width:2.5}path.co{stroke:var(--tie);stroke-dasharray:5 4}
 #info{margin-top:12px;max-width:520px}#info label{display:block;margin:8px 0}#info input,#info select,#info textarea{display:block;box-sizing:border-box;width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);padding:5px}.note{white-space:pre-wrap;overflow-wrap:anywhere}a{color:var(--tie)}#msg{color:var(--tie)}
 #photos{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}#photos figure{margin:0;display:grid;gap:4px}#photos img{width:100px;height:100px;object-fit:cover;border-radius:4px}#photos button{padding:2px 8px;font-size:13px}
 .language{display:flex;align-items:center;gap:8px;margin:8px 0}.language select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:5px}
@@ -183,30 +183,34 @@ function draw(){
     while(chars.length&&measure.measureText(chars.join('')+'…').width>max)chars.pop();
     return chars.join('')+'…';
   };
-  all.forEach(p=>p.g=0);
-  for(let i=0;i<all.length+2;i++){
-    let changed=false;const set=(p,g)=>{if(p.g!==g){p.g=g;changed=true}};
-    for(const p of all){
-      for(const x of p.par)set(p,Math.max(p.g,people.get(x).g+1));
-      for(const s of p.sp)set(p,Math.max(p.g,people.get(s).g));
-      if(!p.par.length&&p.kids.length&&!p.sp.some(s=>people.get(s).par.length))set(p,Math.max(p.g,Math.min(...p.kids.map(k=>people.get(k).g))-1));
+  all.forEach(p=>p.ln=new Set(p.sp));
+  for(const p of all)if(p.par.length===2){const [a,b]=p.par.map(i=>people.get(i));a.ln.add(b.id);b.ln.add(a.id)}
+  const done=new Set();
+  for(const root of all){
+    if(done.has(root.id))continue;
+    root.g=0;done.add(root.id);const q=[root];
+    for(const a of q)for(const [ids,step] of [[a.ln,0],[a.kids,1],[a.par,-1]])for(const x of ids){
+      if(done.has(x))continue;done.add(x);const b=people.get(x);b.g=a.g+step;q.push(b);
     }
-    if(!changed)break;
+    const lo=Math.min(...q.map(p=>p.g));q.forEach(p=>p.g-=lo);
   }
   for(let i=0,moved=true;moved&&i<all.length;i++){
     moved=false;
     for(const p of all){
-      const u=new Set([p]);for(const a of u)for(const x of a.sp){const b=people.get(x);if(b.g===a.g)u.add(b)}
-      const kids=[...u].flatMap(a=>a.kids.map(k=>people.get(k).g)),t=Math.min(...kids)-1;
-      if(kids.length&&t>p.g){for(const a of u)a.g=t;moved=true}
+      const g=Math.max(p.g,...p.par.map(x=>people.get(x).g+1),...[...p.ln].map(x=>people.get(x).g));
+      if(g!==p.g){p.g=g;moved=true}
     }
   }
-  const lo=Math.min(...all.map(p=>p.g));all.forEach(p=>p.g-=lo);
   const gens=[],seen=new Set();
   for(const p of all){
     if(seen.has(p.id))continue;
-    const unit=[],q=[p];seen.add(p.id);
-    while(q.length){const a=q.shift();unit.push(a);for(const s of a.sp){const b=people.get(s);if(!seen.has(s)&&b.g===a.g){seen.add(s);q.push(b)}}}
+    const group=[p],found=new Set([p.id]);
+    for(const a of group)for(const x of a.ln)if(!found.has(x)&&people.get(x).g===p.g){found.add(x);group.push(people.get(x))}
+    const unit=[],walk=a=>{
+      if(seen.has(a.id))return;seen.add(a.id);unit.push(a);
+      [...a.ln].filter(x=>found.has(x)).map(x=>people.get(x)).sort((m,n)=>m.ln.size-n.ln.size).forEach(walk);
+    };
+    walk(group.reduce((m,n)=>n.ln.size<m.ln.size?n:m));
     (gens[p.g]=gens[p.g]||[]).push(unit);
   }
   const avg=ids=>ids.length?ids.reduce((t,i)=>t+people.get(i).x,0)/ids.length:Infinity;
@@ -233,8 +237,10 @@ function draw(){
   let best=layout([]),low=cost();
   for(let pass=0,better=true;better&&pass<4;pass++){
     better=false;
-    for(let r=0;r<rows.length;r++)for(let i=0;i+1<best[r].length;i++){
-      const u=[...best[r]];[u[i],u[i+1]]=[u[i+1],u[i]];
+    for(let r=0;r<rows.length;r++)for(let i=0;i<best[r].length*2;i++){
+      const u=[...best[r]],j=i>>1;
+      if(i%2){if(u[j].length<2)continue;u[j]=[...u[j]].reverse()}
+      else{if(j+1>=u.length)continue;[u[j],u[j+1]]=[u[j+1],u[j]]}
       const t=layout([...best.slice(0,r),u]),c=cost();
       if(c<low-1e-9){low=c;best=t;better=true}
     }
@@ -252,10 +258,14 @@ function draw(){
   const tops=[8],maxG=Math.max(...all.map(p=>p.g));
   for(let g=1;g<=maxG;g++)tops[g]=tops[g-1]+H+40+16*((lanes[g]||[]).length||1);
   const top=p=>tops[p.g];
-  const w=Math.max(...all.map(p=>p.x))+W/2+8,h=Math.max(...all.map(top))+H+8;
+  const w=Math.max(...all.map(p=>p.x))+W/2+8,h=Math.max(...all.map(top))+H+16;
   let lines='',boxes='',thumbIndex=0;
   for(const p of all){
-    for(const s of p.sp){const b=people.get(s);if(p.id<s||!b.sp.includes(p.id))lines+=`<path class="m" d="M${p.x} ${top(p)+H/2}L${b.x} ${top(b)+H/2}"/>`}
+    for(const x of p.ln){
+      const b=people.get(x);if(p.id>x)continue;
+      const cls=p.sp.includes(x)?'m':'co',low=Math.max(top(p),top(b))+H+8;
+      lines+=Math.abs(p.x-b.x)<=W+GX+1&&p.g===b.g?`<path class="${cls}" d="M${p.x} ${top(p)+H/2}L${b.x} ${top(b)+H/2}"/>`:`<path class="${cls}" d="M${p.x} ${top(p)+H}V${low}H${b.x}V${top(b)+H}"/>`;
+    }
     const life=p.born||p.died?`${p.born||'?'} – ${p.died}`:'';
     const tx=p.photos.length?(photoInset*2+photoSize+W)/2:W/2;
     const textWidth=p.photos.length?W-photoSize-photoInset*3:W-20;
@@ -268,7 +278,8 @@ function draw(){
   const V=[],hz=[];
   for(const f of list){
     const ps=f.par.map(i=>people.get(i)),py=Math.max(...ps.map(top)),y=tops[f.g]-20-16*f.lane;
-    V.push({f,x:f.px,a:ps.length>1?py+H/2:py+H,b:y});
+    const near=ps.length>1&&Math.abs(ps[0].x-ps[1].x)<=W+GX+1;
+    V.push({f,x:f.px,a:ps.length<2?py+H:near?py+H/2:py+H+8,b:y});
     for(const k of f.kids)V.push({f,x:k.x,a:y,b:tops[f.g]});
     hz.push({f,y,a:f.a,b:f.b});
   }
